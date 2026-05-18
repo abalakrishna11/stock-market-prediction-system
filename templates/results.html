@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="">
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='logo-2.png') }}">
+    <title>StockSense - {{ quote }} Prediction Results</title>
+
+    <link href="{{ url_for('static', filename='owl.carousel.min.css') }}" rel="stylesheet" />
+    <link href="{{ url_for('static', filename='owl.theme.default.min.css') }}" rel="stylesheet" />
+    <link href="{{ url_for('static', filename='bootstrap.min-RES.css') }}" rel="stylesheet">
+    <link href="{{ url_for('static', filename='helper.css') }}" rel="stylesheet">
+    <link href="{{ url_for('static', filename='style-RES.css') }}" rel="stylesheet">
+    <link href="{{ url_for('static', filename='materialdesignicons.min.css') }}" rel="stylesheet">
+
+    <style>
+        .decision-buy  { background: #27ae60 !important; }
+        .decision-sell { background: #e74c3c !important; }
+        .forecast-table td { padding: 6px 12px; border-bottom: 1px solid #eee; }
+        .forecast-table th { background: #f4f4f4; padding: 8px 12px; }
+        .model-badge { font-size:11px; background:#eee; border-radius:4px; padding:2px 6px; }
+        .rmse-good { color: #27ae60; font-weight: bold; }
+        .rmse-warn { color: #e67e22; font-weight: bold; }
+        .back-btn { margin: 10px 0 0 10px; }
+        .sentiment-msg { font-style: italic; color: #888; font-size: 13px; padding: 10px; }
+        .chart-img { width: 100%; height: auto; border-radius: 4px; }
+        .card-title h4 { font-size: 14px; font-weight: 700; letter-spacing: 0.5px; }
+        .avg-pred-card { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); }
+        .day-label { color: #888; font-size: 12px; }
+    </style>
+</head>
+
+<body class="header-fix fix-sidebar">
+<div id="main-wrapper">
+
+    <!-- Header -->
+    <div class="header">
+        <nav class="navbar top-navbar navbar-expand-md navbar-light">
+            <div class="navbar-header">
+                <a href="/" class="menuzord-brand">
+                    <img src="{{ url_for('static', filename='logo-2.png') }}" alt="StockSense" />
+                </a>
+            </div>
+            <div class="navbar-collapse">
+                <ul class="navbar-nav mr-auto mt-md-0">
+                    <li class="nav-item">
+                        <a class="nav-link toggle-nav hidden-md-up text-muted" href="javascript:void(0)">
+                            <i class="mdi mdi-menu"></i>
+                        </a>
+                    </li>
+                    <li class="nav-item m-l-10">
+                        <a class="nav-link sidebartoggle hidden-sm-down text-muted" href="javascript:void(0)">
+                            <i class="ti-menu"></i>
+                        </a>
+                    </li>
+                </ul>
+            </div>
+        </nav>
+    </div>
+
+    <!-- Left Sidebar -->
+    <div class="left-sidebar">
+        <div class="scroll-sidebar">
+            <nav class="sidebar-nav">
+                <ul id="sidebar-menu">
+                    <li class="nav-devider"></li><br>
+                    <li class="nav-label"><a href="/">&#8962; HOME</a></li>
+                    <li class="nav-label"><a href="/">&#128200; PREDICT ANOTHER</a></li>
+                    <li class="nav-label"><a href="/#about">&#8505; ABOUT</a></li>
+                    <li class="nav-label"><a href="/#contact">&#9993; CONTACT</a></li>
+                    <li class="nav-devider"></li><br>
+                    <li class="nav-label" style="color:#aaa;font-size:11px;padding-left:10px;">
+                        Disclaimer: For educational use only. Not financial advice.
+                    </li>
+                </ul>
+            </nav>
+        </div>
+    </div>
+
+    <!-- Page wrapper -->
+    <div class="page-wrapper">
+
+        <!-- Breadcrumb + Back button -->
+        <div class="row page-titles">
+            <div class="col-md-5 align-self-center">
+                <h3 class="text-primary">TODAY'S {{ quote }} STOCK DATA</h3>
+            </div>
+            <div class="col-md-7 align-self-center text-right">
+                <a href="/" class="btn btn-sm btn-outline-secondary back-btn">
+                    &larr; Predict Another Stock
+                </a>
+                <a href="https://finance.yahoo.com/quote/{{ quote }}" target="_blank"
+                   class="btn btn-sm btn-outline-info back-btn">
+                    Yahoo Finance &#8599;
+                </a>
+            </div>
+        </div>
+
+        <div class="container-fluid">
+
+            <!-- ===== TODAY'S STATS ===== -->
+            <div class="row">
+                {% for label, val, color in [
+                    ('OPEN',      open_s,    'bg-primary'),
+                    ('HIGH',      high_s,    'bg-warning'),
+                    ('LOW',       low_s,     'bg-success'),
+                    ('CLOSE',     close_s,   'bg-danger'),
+                    ('ADJ CLOSE', adj_close, 'bg-warning'),
+                    ('VOLUME',    vol,       'bg-primary')
+                ] %}
+                <div class="col-md-2">
+                    <div class="card {{ color }} p-20">
+                        <div class="media widget-ten">
+                            <div class="media-left meida media-middle">
+                                <span><i class="ti-bag f-s-40"></i></span>
+                            </div>
+                            <div class="media-body media-text-right">
+                                <h2 class="color-white text-white">{{ val }}</h2>
+                                <p class="m-b-0 text-white">{{ label }}</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+
+            <!-- ===== CHARTS ===== -->
+            <div class="row">
+                <div class="col-lg-6">
+                    <div class="card">
+                        <div class="card-title">
+                            <h4>RECENT TRENDS IN {{ quote }} STOCK PRICES</h4>
+                        </div>
+                        <div class="sales-chart">
+                            <img class="chart-img" src="{{ url_for('static', filename='Trends.png') }}" alt="Trends" />
+                        </div>
+                    </div>
+                </div>
+                <div class="col-lg-6">
+                    <div class="card">
+                        <div class="card-title">
+                            <h4>ARIMA MODEL ACCURACY <span class="model-badge">RMSE: {{ error_arima }}</span></h4>
+                        </div>
+                        <div class="sales-chart">
+                            <img class="chart-img" src="{{ url_for('static', filename='ARIMA.png') }}" alt="ARIMA" />
+                        </div>
+                    </div>
+                </div>
+                <div class="col-lg-6">
+                    <div class="card">
+                        <div class="card-title">
+                            <h4>LSTM MODEL ACCURACY <span class="model-badge">RMSE: {{ error_lstm }}</span></h4>
+                        </div>
+                        <div class="team-chart">
+                            <img class="chart-img" src="{{ url_for('static', filename='LSTM.png') }}" alt="LSTM" />
+                        </div>
+                    </div>
+                </div>
+                <div class="col-lg-6">
+                    <div class="card">
+                        <div class="card-title">
+                            <h4>LINEAR REGRESSION ACCURACY <span class="model-badge">RMSE: {{ error_lr }}</span></h4>
+                        </div>
+                        <div class="team-chart">
+                            <img class="chart-img" src="{{ url_for('static', filename='LR.png') }}" alt="LR" />
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ===== TOMORROW'S PREDICTIONS ===== -->
+            <div class="row">
+                <div class="col-md-4">
+                    <div class="card bg-success p-20">
+                        <div class="media widget-ten">
+                            <div class="media-left meida media-middle">
+                                <span><i class="ti-vector f-s-40"></i></span>
+                            </div>
+                            <div class="media-body media-text-right">
+                                <h2 class="color-white text-white">{{ arima_pred }}</h2>
+                                <p class="m-b-0 text-white">TOMORROW'S {{ quote }} BY ARIMA</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="card bg-warning p-20">
+                        <div class="media widget-ten">
+                            <div class="media-left meida media-middle">
+                                <span><i class="ti-comment f-s-40"></i></span>
+                            </div>
+                            <div class="media-body media-text-right">
+                                <h2 class="color-white text-white">{{ lstm_pred }}</h2>
+                                <p class="m-b-0 text-white">TOMORROW'S {{ quote }} BY LSTM</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="card bg-danger p-20">
+                        <div class="media widget-ten">
+                            <div class="media-left meida media-middle">
+                                <span><i class="ti-location-pin f-s-40"></i></span>
+                            </div>
+                            <div class="media-body media-text-right">
+                                <h2 class="color-white text-white">{{ lr_pred }}</h2>
+                                <p class="m-b-0 text-white">TOMORROW'S {{ quote }} BY LINEAR REGRESSION</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ===== MODEL RMSE ===== -->
+            <div class="row">
+                {% for label, val in [('ARIMA RMSE', error_arima), ('LSTM RMSE', error_lstm), ('LINEAR REGRESSION RMSE', error_lr)] %}
+                <div class="col-md-4">
+                    <div class="card bg-primary p-20">
+                        <div class="media widget-ten">
+                            <div class="media-left meida media-middle">
+                                <span><i class="ti-stats-up f-s-40"></i></span>
+                            </div>
+                            <div class="media-body media-text-right">
+                                <h2 class="color-white text-white">{{ val }}</h2>
+                                <p class="m-b-0 text-white">{{ label }}</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+
+            <!-- ===== FORECAST TABLE + SENTIMENT ===== -->
+            <div class="row">
+                <!-- Sentiment Chart -->
+                <div class="col-lg-6">
+                    <div class="card">
+                        <div class="card-title">
+                            <h4>SENTIMENT ANALYSIS FOR {{ quote }}</h4>
+                        </div>
+                        <div class="sales-chart">
+                            <img class="chart-img" src="{{ url_for('static', filename='SA.png') }}" alt="Sentiment" />
+                        </div>
+                        {% if tw_pol %}
+                        <div class="sentiment-msg">{{ tw_pol }}</div>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <!-- 7-Day Forecast Table -->
+                <div class="col-lg-6">
+                    <div class="card">
+                        <div class="card-title">
+                            <h4>{{ quote }} PREDICTED CLOSING PRICES — NEXT 7 DAYS</h4>
+                        </div>
+                        <div class="card-body">
+                            <table class="table forecast-table">
+                                <thead>
+                                    <tr>
+                                        <th>Day</th>
+                                        <th>Predicted Close</th>
+                                        <th>vs Today</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% set today_close = close_s | float %}
+                                    {% for price in forecast_list %}
+                                    {% set change = ((price - today_close) / today_close * 100) | round(2) %}
+                                    <tr>
+                                        <td class="day-label">Day {{ loop.index }}</td>
+                                        <td><strong>{{ price }}</strong></td>
+                                        <td>
+                                            {% if change >= 0 %}
+                                            <span style="color:#27ae60;">&#9650; {{ change }}%</span>
+                                            {% else %}
+                                            <span style="color:#e74c3c;">&#9660; {{ change }}%</span>
+                                            {% endif %}
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ===== TWEETS ===== -->
+            {% if tw_list %}
+            <div class="row">
+                <div class="col-lg-12">
+                    <div class="card">
+                        <div class="card-title">
+                            <h4>RECENT TWEETS ABOUT {{ quote }}</h4>
+                        </div>
+                        <div class="card-body">
+                            <div class="table-responsive">
+                                <table class="table">
+                                    <thead>
+                                        <tr><th>#</th><th>Tweet</th></tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for tweet in tw_list[:12] %}
+                                        <tr>
+                                            <td>{{ loop.index }}</td>
+                                            <td>{{ tweet }}</td>
+                                        </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {% else %}
+            <div class="row">
+                <div class="col-lg-12">
+                    <div class="card">
+                        <div class="card-body">
+                            <p class="sentiment-msg">
+                                <strong>Twitter Sentiment:</strong> {{ tw_pol }}
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+
+            <!-- ===== RECOMMENDATION ===== -->
+            <div class="row">
+                <div class="col-md-4">
+                    <div class="card bg-success p-20">
+                        <div class="media widget-ten">
+                            <div class="media-left meida media-middle">
+                                <span><i class="ti-location-pin f-s-40"></i></span>
+                            </div>
+                            <div class="media-body media-text-right">
+                                <h2 class="color-white text-white">{{ tw_pol }}</h2>
+                                <p class="m-b-0 text-white">OVERALL SENTIMENT POLARITY</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-lg-8">
+                    <div class="card p-20 {{ 'decision-buy' if decision == 'BUY' else 'decision-sell' }}">
+                        <div class="media widget-ten">
+                            <div class="media-left meida media-middle">
+                                <span><i class="ti-comment f-s-40"></i></span>
+                            </div>
+                            <div class="media-body media-text-right">
+                                <h2 class="color-white text-white" style="text-align:left;">
+                                    📊 ML Prediction + Sentiment: Expected <strong>{{ idea }}</strong> in
+                                    <strong>{{ quote }}</strong> &rarr;
+                                    <span style="font-size:2rem;">{{ decision }}</span>
+                                </h2>
+                                <p class="m-b-0 text-white">
+                                    RECOMMENDATION &nbsp;|&nbsp;
+                                    ⚠️ <em>This is not financial advice. Do your own research.</em>
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+        <!-- End Container fluid -->
+
+        <!-- Footer -->
+        <div class="footer-section-area padding-top-bottom">
+            <div class="container" style="background-color:#1f2b31;">
+                <div class="row">
+                    <div class="col-lg-6 col-md-6">
+                        <img src="{{ url_for('static', filename='logo-2.png') }}" alt="Logo" />
+                        <p style="color:white;">AI-powered stock market prediction using LSTM, ARIMA, and Linear Regression. For educational purposes only.</p>
+                    </div>
+                    <div class="col-lg-3 col-md-3 col-sm-6">
+                        <h3 style="color:white;padding-top:20px;">Quick Links</h3>
+                        <ul style="color:white;">
+                            <li><a style="color:white;" href="/"> HOME</a></li>
+                            <li><a style="color:white;" href="/#about"> ABOUT</a></li>
+                            <li><a style="color:white;" href="/#contact"> CONTACT</a></li>
+                        </ul>
+                    </div>
+                    <div class="col-lg-3 col-md-3 col-sm-6">
+                        <h3 style="color:white;padding-top:20px;">Models</h3>
+                        <ul style="color:white;">
+                            <li>ARIMA</li>
+                            <li>LSTM Neural Net</li>
+                            <li>Linear Regression</li>
+                            <li>TextBlob NLP</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+    <!-- End Page wrapper -->
+</div>
+<!-- End Wrapper -->
+
+<!-- Scripts -->
+<script src="{{ url_for('static', filename='jquery-RES.min.js') }}"></script>
+<script src="{{ url_for('static', filename='popper.min.js') }}"></script>
+<script src="{{ url_for('static', filename='bootstrap-RES.min.js') }}"></script>
+<script src="{{ url_for('static', filename='jquery.slimscroll.js') }}"></script>
+<script src="{{ url_for('static', filename='sidebarmenu.js') }}"></script>
+<script src="{{ url_for('static', filename='sticky-kit.min.js') }}"></script>
+<script src="{{ url_for('static', filename='owl.carousel.min.js') }}"></script>
+<script src="{{ url_for('static', filename='custom.min.js') }}"></script>
+
+</body>
+</html>

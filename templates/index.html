@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>StockSense - AI Stock Prediction</title>
+<meta name="description" content="AI-powered stock market prediction using LSTM, ARIMA, and Linear Regression">
+<meta name="author" content="">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<!-- Favicon -->
+<link rel="shortcut icon" sizes="16x16" href="{{ url_for('static', filename='logo-2.png') }}"/>
+
+<!-- Bootstrap -->
+<link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='bootstrap.css') }}">
+
+<!-- Fonts -->
+<link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='font-awesome.css') }}">
+<link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='simple-line-icons.css') }}" media="screen" />
+<link rel="stylesheet" href="{{ url_for('static', filename='et-line-font.css') }}">
+
+<!-- MENU CSS -->
+<link rel="stylesheet" href="{{ url_for('static', filename='menuzord.css') }}">
+
+<!-- FONT AWESOME CDN -->
+<link rel="stylesheet" href="https://maxcdn.bootstrapcdn.com/font-awesome/4.5.0/css/font-awesome.min.css">
+
+<!-- Stylesheet -->
+<link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='style.css') }}">
+<link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='responsive.css') }}">
+<link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='animate.min.css') }}">
+
+<style>
+  /* Autocomplete dropdown */
+  .autocomplete-wrapper { position: relative; }
+  #autocomplete-list {
+    position: absolute;
+    top: 100%;
+    left: 0; right: 0;
+    z-index: 9999;
+    background: #fff;
+    border: 1px solid #ccc;
+    border-top: none;
+    border-radius: 0 0 4px 4px;
+    max-height: 200px;
+    overflow-y: auto;
+    box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+  }
+  #autocomplete-list div {
+    padding: 8px 12px;
+    cursor: pointer;
+    font-size: 14px;
+    color: #333;
+  }
+  #autocomplete-list div:hover { background: #f4f4f4; }
+  #autocomplete-list .ticker { font-weight: 700; color: #c0392b; }
+  #autocomplete-list .name { color: #666; font-size: 12px; margin-left: 6px; }
+
+  /* Loading overlay */
+  #loading-overlay {
+    display: none;
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(0,0,0,0.7);
+    z-index: 99999;
+    justify-content: center;
+    align-items: center;
+    flex-direction: column;
+    color: #fff;
+    font-size: 18px;
+  }
+  #loading-overlay.active { display: flex; }
+  .spinner { font-size: 48px; animation: spin 1s linear infinite; margin-bottom: 16px; }
+  @keyframes spin { 0%{transform:rotate(0deg);} 100%{transform:rotate(360deg);} }
+  .loading-steps { font-size: 14px; color: #ccc; margin-top: 8px; }
+</style>
+</head>
+
+<body>
+
+<!-- Loading Overlay -->
+<div id="loading-overlay">
+  <div class="spinner"><i class="fa fa-cog"></i></div>
+  <div>Running AI Predictions...</div>
+  <div class="loading-steps" id="loading-step">This may take 1-3 minutes (LSTM training)</div>
+</div>
+
+<!-- Nav Bar -->
+<nav class="navbar-fixed-top transparrent-bg">
+  <div class="container">
+    <div id="menuzord" class="menuzord red">
+      <a href="/" class="menuzord-brand"><img src="{{ url_for('static', filename='logo-2.png') }}" /></a>
+      <ul class="menuzord-menu mp_menu">
+        <li class="active"><a href="/">HOME</a></li>
+        <li><a href="#about">ABOUT</a></li>
+        <li><a href="#contact">CONTACT US</a></li>
+      </ul>
+    </div>
+  </div>
+</nav>
+<!-- END Nav Bar -->
+
+<!-- Header -->
+<div id="home" class="bg-inner low-back-gradient-inner">
+  <div class="text-con-inner low-back-up">
+    <div class="container">
+      <div style="padding-top: 40px" class="row">
+        <div class="lead col-lg-12 col-xm-12 text-center">
+          <h1><span class="top-heading-inner">PREDICT THE FUTURE</span></h1>
+          <div class="list-o-i white">
+            <p class="white no-p">AI-powered predictions using LSTM, ARIMA &amp; Linear Regression</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<!-- End Header -->
+
+<!-- Search Form -->
+<div class="login_page login_solid_bg">
+  <div class="container">
+    <div class="log_in_logo text-center">
+      <img style="height: 250px" src="{{ url_for('static', filename='tile7.png') }}" alt="StockSense Logo" />
+    </div>
+    <div class="log_in_box">
+      <form class="login" action="{{ url_for('insertintotable') }}" method="POST" id="prediction-form">
+        <div class="login_title">
+          <h2>PLEASE ENTER A STOCK SYMBOL</h2>
+
+          {% if not_found %}
+          <div class="alert alert-danger" role="alert" style="color:red;">
+            Stock Symbol (Ticker) Not Found. Please enter a valid symbol (e.g. AAPL, TSLA, RELIANCE.NS).
+          </div>
+          {% endif %}
+
+          {% if error_msg %}
+          <div class="alert alert-warning" role="alert" style="color:#856404;">
+            An error occurred: {{ error_msg }}. Please try another symbol.
+          </div>
+          {% endif %}
+        </div>
+
+        <div class="form-group autocomplete-wrapper">
+          <input type="text" class="form-control" id="stock-input" name="nm"
+                 placeholder="e.g. AAPL, TSLA, MSFT, RELIANCE.NS"
+                 autocomplete="off" required>
+          <div id="autocomplete-list"></div>
+        </div>
+
+        <div class="form-group">
+          <small style="color:#aaa;">
+            Enter any Yahoo Finance ticker symbol. Indian stocks: add .NS (e.g. TCS.NS)
+          </small>
+        </div>
+
+        <div class="form-group">
+          <button type="submit" class="btn btn-login" id="submit-btn">
+            PREDICT THE FUTURE
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+<!-- End Search Form -->
+
+<!-- About Section -->
+<div id="about" class="main-area top-download text-center" style="padding: 50px 0; background:#f9f9f9;">
+  <div class="container">
+    <h2>How It Works</h2>
+    <div class="row" style="margin-top:30px;">
+      <div class="col-md-4">
+        <i class="fa fa-line-chart fa-3x" style="color:#c0392b;"></i>
+        <h4 style="margin-top:10px;">ARIMA</h4>
+        <p>AutoRegressive Integrated Moving Average for time-series forecasting based on historical price patterns.</p>
+      </div>
+      <div class="col-md-4">
+        <i class="fa fa-brain fa-3x" style="color:#c0392b;"></i>
+        <h4 style="margin-top:10px;">LSTM Neural Network</h4>
+        <p>Long Short-Term Memory deep learning model that learns long-term dependencies in stock price sequences.</p>
+      </div>
+      <div class="col-md-4">
+        <i class="fa fa-calculator fa-3x" style="color:#c0392b;"></i>
+        <h4 style="margin-top:10px;">Linear Regression</h4>
+        <p>Statistical regression model to forecast future prices over the next 7 days using trend analysis.</p>
+      </div>
+    </div>
+    <p style="margin-top:20px;color:#888;font-size:12px;">
+      ⚠️ Disclaimer: Predictions are for educational purposes only and should not be used as financial advice.
+    </p>
+  </div>
+</div>
+
+<!-- Footer -->
+<div id="contact" class="footer-section-area padding-top-bottom">
+  <div class="container">
+    <div class="row">
+      <div class="col-lg-6 col-md-6">
+        <img src="{{ url_for('static', filename='logo-2.png') }}" alt="Logo" />
+        <p class="white">
+          AI-powered stock market prediction using machine learning models including LSTM, ARIMA, and Linear Regression.
+          Sentiment analysis powered by TextBlob NLP.
+        </p>
+      </div>
+      <div class="col-lg-3 col-md-3 col-sm-6">
+        <div class="title"><h3>Quick Links</h3></div>
+        <div class="information">
+          <ul>
+            <li><a href="/"><i class="fa fa-arrow-right"></i> HOME</a></li>
+            <li><a href="#about"><i class="fa fa-arrow-right"></i> ABOUT</a></li>
+            <li><a href="#contact"><i class="fa fa-arrow-right"></i> CONTACT</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="col-lg-3 col-md-3 col-sm-6">
+        <div class="title"><h3>Models Used</h3></div>
+        <div class="information">
+          <ul>
+            <li><i class="fa fa-check"></i> ARIMA</li>
+            <li><i class="fa fa-check"></i> LSTM</li>
+            <li><i class="fa fa-check"></i> Linear Regression</li>
+            <li><i class="fa fa-check"></i> TextBlob Sentiment</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Copyright -->
+<div class="copy-right-area">
+  <div class="container">
+    <div class="row">
+      <div class="col-lg-8">
+        <div class="copy-right">
+          <p>Stock Market Prediction App &mdash; For Educational Use Only</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Back to Top -->
+<a href="#" id="back-to-top" title="Back to top"><img src="{{ url_for('static', filename='top-arrow.png') }}" alt="Top"></a>
+
+<!-- Scripts -->
+<script src="{{ url_for('static', filename='jquery.min.js') }}"></script>
+<script src="{{ url_for('static', filename='bootstrap.js') }}"></script>
+<script src="{{ url_for('static', filename='menuzord.js') }}"></script>
+<script src="{{ url_for('static', filename='main.js') }}"></script>
+
+<script>
+  // Autocomplete
+  var debounceTimer;
+  document.getElementById('stock-input').addEventListener('input', function() {
+    clearTimeout(debounceTimer);
+    var q = this.value.trim();
+    var list = document.getElementById('autocomplete-list');
+    if (q.length < 1) { list.innerHTML = ''; return; }
+    debounceTimer = setTimeout(function() {
+      fetch('/api/autocomplete?q=' + encodeURIComponent(q))
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+          list.innerHTML = '';
+          data.forEach(function(item) {
+            var div = document.createElement('div');
+            div.innerHTML = '<span class="ticker">' + item.ticker + '</span><span class="name">' + item.name + '</span>';
+            div.addEventListener('click', function() {
+              document.getElementById('stock-input').value = item.ticker;
+              list.innerHTML = '';
+            });
+            list.appendChild(div);
+          });
+        });
+    }, 300);
+  });
+
+  // Hide autocomplete on click outside
+  document.addEventListener('click', function(e) {
+    if (!e.target.closest('.autocomplete-wrapper')) {
+      document.getElementById('autocomplete-list').innerHTML = '';
+    }
+  });
+
+  // Show loading overlay on form submit
+  document.getElementById('prediction-form').addEventListener('submit', function() {
+    document.getElementById('loading-overlay').classList.add('active');
+    var steps = [
+      'Fetching 2 years of historical data...',
+      'Running ARIMA time-series model...',
+      'Training LSTM neural network (this takes a moment)...',
+      'Running Linear Regression...',
+      'Almost done — generating charts...'
+    ];
+    var i = 0;
+    setInterval(function() {
+      if (i < steps.length) {
+        document.getElementById('loading-step').textContent = steps[i++];
+      }
+    }, 15000);
+  });
+</script>
+</body>
+</html>
